@@ -10,6 +10,8 @@ export async function ensureFounderTestCompany() {
   return true;
 }
 
+export const DISCOVERY_TRIAL_USED = "DISCOVERY_TRIAL_USED";
+
 function getCompanyErrorMessage(error) {
   const message = error?.message || "";
 
@@ -61,7 +63,11 @@ export async function createCompany({
   );
 
   if (error) {
-    throw new Error(getCompanyErrorMessage(error));
+    const companyError = new Error(getCompanyErrorMessage(error));
+    if ((error.message || "").includes("Découverte déjà utilisée")) {
+      companyError.code = DISCOVERY_TRIAL_USED;
+    }
+    throw companyError;
   }
 
   return data;

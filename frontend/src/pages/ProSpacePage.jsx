@@ -6,6 +6,7 @@ import { signOut, updateProfessionalPhone } from "../services/authService";
 import { activeStripeTestPlan, getStripeTestSubscription } from "../services/stripeTestSubscription";
 import {
   createCompany,
+  DISCOVERY_TRIAL_USED,
   ensureFounderTestCompany,
   getMyCompany,
   updateCompanyContactDetails,
@@ -993,6 +994,7 @@ export default function ProSpacePage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [formError, setFormError] = useState("");
+  const [formErrorCode, setFormErrorCode] = useState("");
   const [form, setForm] = useState(() => ({
     ...EMPTY_FORM,
     phone: typeof signupPhone === "string" ? signupPhone : "",
@@ -1321,6 +1323,7 @@ export default function ProSpacePage() {
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError("");
+    setFormErrorCode("");
 
     if (!form.name.trim()) {
       setFormError("Indiquez le nom de votre entreprise.");
@@ -1349,6 +1352,7 @@ export default function ProSpacePage() {
       setRefreshKey((currentKey) => currentKey + 1);
     } catch (error) {
       setFormError(error.message);
+      setFormErrorCode(error.code || "");
     } finally {
       setSubmitting(false);
     }
@@ -1821,6 +1825,27 @@ export default function ProSpacePage() {
                 </p>
               )}
 
+              {formErrorCode === DISCOVERY_TRIAL_USED && (
+                <div className="pro-form-error-actions">
+                  <button
+                    className="pro-action-card-button"
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={signingOut}
+                  >
+                    {signingOut
+                      ? "Déconnexion…"
+                      : "Se déconnecter et revenir au compte initial"}
+                  </button>
+                  <a
+                    className="pro-action-card-button"
+                    href="mailto:contact@carnetpass.fr?subject=Essai%20D%C3%A9couverte%20refus%C3%A9"
+                  >
+                    Contacter l’assistance
+                  </a>
+                </div>
+              )}
+
               <button
                 className="pro-primary-button"
                 type="submit"
@@ -1834,6 +1859,18 @@ export default function ProSpacePage() {
               <p className="pro-form-notice">
                 🔒 Vos données sont protégées par les règles de sécurité
                 CarnetPass.
+              </p>
+
+              <p className="pro-form-notice">
+                Pas le bon compte ?{" "}
+                <button
+                  className="pro-inline-link-button"
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                >
+                  {signingOut ? "Déconnexion…" : "Se déconnecter"}
+                </button>
               </p>
             </form>
           </section>
