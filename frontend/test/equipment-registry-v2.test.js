@@ -117,6 +117,35 @@ test("une coupure RPC isolée est rattrapée par un nouvel essai", async () => {
   assert.deepEqual(waits, [500, 1500]);
 });
 
+test("une panne de tous les RPC indique pour chacun l'hôte et la cause, sans l'URL", async () => {
+  const { connectPolygonProvider } = await import("../server/lib/equipment-registry-v2.js");
+  await assert.rejects(
+    connectPolygonProvider(["https://principal.invalid/cle-secrete", "https://secours.invalid/"], {
+      createProvider: (url) => ({
+        async getNetwork() {
+          const error = new Error("refus");
+          if (url.includes("principal")) { error.code = "SERVER_ERROR"; error.info = { responseStatus: "429 Too Many Requests" }; }
+          else error.code = "TIMEOUT";
+          throw error;
+        },
+      }),
+      wait: async () => {},
+    }),
+    (error) => {
+      assert.equal(error.code, "RPC_CONNECTION_FAILED");
+      assert.deepEqual(error.failures, ["principal.invalid:SERVER_ERROR:429", "secours.invalid:TIMEOUT"]);
+      assert.ok(!error.failures.join(" ").includes("cle-secrete"));
+      return true;
+    }
+  );
+});
+
+test("les secours par défaut viennent de plusieurs opérateurs", async () => {
+  const { polygonRpcUrls } = await import("../server/lib/equipment-registry-v2.js");
+  const hosts = polygonRpcUrls({ POLYGON_RPC_URL: "https://polygon.drpc.org" }).map((url) => new URL(url).hostname);
+  assert.deepEqual(hosts, ["polygon.drpc.org", "1rpc.io", "polygon.gateway.tenderly.co"]);
+});
+
 test("une panne RPC durable reste signalée RPC_CONNECTION_FAILED", async () => {
   const { connectPolygonProvider } = await import("../server/lib/equipment-registry-v2.js");
   let attempts = 0;
@@ -167,7 +196,7 @@ test("une adresse sur un autre réseau est ignorée au profit de la suivante", a
 
 test("la liste des RPC met le principal en premier, puis le secours, en HTTPS seulement", async () => {
   const { polygonRpcUrls } = await import("../server/lib/equipment-registry-v2.js");
-  assert.deepEqual(polygonRpcUrls({ POLYGON_RPC_URL: "https://polygon.drpc.org" }), ["https://polygon.drpc.org/", "https://1rpc.io/matic"]);
+  assert.deepEqual(polygonRpcUrls({ POLYGON_RPC_URL: "https://polygon.drpc.org" }), ["https://polygon.drpc.org/", "https://1rpc.io/matic", "https://polygon.gateway.tenderly.co/"]);
   assert.deepEqual(polygonRpcUrls({ POLYGON_RPC_URL: "https://a.example", POLYGON_RPC_FALLBACK_URLS: " https://b.example , http://c.example, https://a.example" }), ["https://a.example/", "https://b.example/"]);
   assert.deepEqual(polygonRpcUrls({ POLYGON_RPC_URL: "https://a.example", POLYGON_RPC_FALLBACK_URLS: "" }), ["https://a.example/"]);
 });

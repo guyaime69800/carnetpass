@@ -45,6 +45,13 @@ export async function runInternalMonitoring() {
       await reportAnomaly("polygon_warning", "low_balance");
     }
   } catch (error) {
+    // Which endpoint failed and how (host, error code, HTTP status), without
+    // URL, key or address, so the alert and Workers Logs explain the outage.
+    const reasons = Array.isArray(error?.failures) && error.failures.length
+      ? error.failures
+      : [error?.cause?.code].filter(Boolean);
+    const detail = [error?.code || "check_failed", ...reasons].join(" ");
+    console.warn(JSON.stringify({ event: "carnetpass_polygon_check_failed", detail }));
     // A single dropped RPC call is not an outage: alert only when two
     // consecutive checks (about 15 minutes apart) fail.
     let failures = POLYGON_UNAVAILABLE_ALERT_AFTER;
@@ -55,7 +62,7 @@ export async function runInternalMonitoring() {
       // Without the counter, keep alerting rather than hiding an outage.
     }
     if (failures >= POLYGON_UNAVAILABLE_ALERT_AFTER) {
-      await reportAnomaly("polygon_unavailable", error?.code || "check_failed");
+      await reportAnomaly("polygon_unavailable", detail);
     }
   }
 }

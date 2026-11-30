@@ -195,9 +195,14 @@ export function buildMaintenanceProof({
 }
 const RPC_CONNECTION_DELAYS_MS = [0, 500, 1500];
 
-// Public backup used when POLYGON_RPC_URL is down (the 26-27/11/2026 drpc
-// outages). Transactions are signed locally, so the backup never sees the key.
-export const DEFAULT_POLYGON_RPC_FALLBACK_URLS = ["https://1rpc.io/matic"];
+// Public backups used when POLYGON_RPC_URL is down (the 26-27/11/2026 drpc
+// outages, then 29-30/11 with both drpc and 1rpc failing). They come from
+// different operators so one outage or rate limit does not take them all down.
+// Transactions are signed locally, so the backups never see the key.
+export const DEFAULT_POLYGON_RPC_FALLBACK_URLS = [
+  "https://1rpc.io/matic",
+  "https://polygon.gateway.tenderly.co",
+];
 
 // Primary endpoint first, then POLYGON_RPC_FALLBACK_URLS (comma-separated) or
 // the default backup. Only distinct HTTPS URLs are kept.
@@ -219,6 +224,16 @@ export function polygonRpcUrls(env = process.env) {
   return urls;
 }
 
+// Short, key-free description of why an endpoint failed, e.g.
+// "1rpc.io:SERVER_ERROR:429". Only the host name is kept: a URL may carry a key.
+export function describeRpcFailure(rpcUrl, error) {
+  let host = "rpc";
+  try { host = new URL(rpcUrl).hostname; } catch { /* keep the generic name */ }
+  const status = String(error?.info?.responseStatus ?? error?.status ?? "").match(/\d{3}/)?.[0];
+  const code = String(error?.code || error?.name || "ERROR");
+  return [host, code, status].filter(Boolean).join(":").replace(/[^a-zA-Z0-9_.:-]/g, "").slice(0, 80);
+}
+
 // Public RPC endpoints drop isolated requests. Retry the network handshake with
 // a fresh provider, then move to the next endpoint, before reporting
 // RPC_CONNECTION_FAILED. An endpoint on another network is skipped.
@@ -229,8 +244,10 @@ export async function connectPolygonProvider(rpcUrls, {
   expectedChainId,
 } = {}) {
   let lastError;
+  const failures = [];
 
   for (const rpcUrl of [rpcUrls].flat()) {
+    let endpointError;
     for (const delay of delaysMs) {
       if (delay > 0) await wait(delay);
       const provider = createProvider(rpcUrl);
@@ -245,13 +262,17 @@ export async function connectPolygonProvider(rpcUrls, {
         return { provider, network };
       } catch (error) {
         lastError = error;
+        endpointError = error;
         provider.destroy?.();
       }
     }
+    if (endpointError) failures.push(describeRpcFailure(rpcUrl, endpointError));
   }
 
   if (lastError?.code === "WRONG_NETWORK") throw lastError;
-  throw diagnosticError("RPC_CONNECTION_FAILED", lastError);
+  const failure = diagnosticError("RPC_CONNECTION_FAILED", lastError);
+  failure.failures = failures;
+  throw failure;
 }
 
 async function createRegistryContext() {
